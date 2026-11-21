@@ -46,10 +46,11 @@ export class DebugOverlay {
       bounds: false,
       wireframe: false,
       normals: false,
-      groundPlane: true,
+      groundPlane: false, // v1.2: the real meadow is the ground; the y=0 grid is a debug aid only
       bark: true,
       canopy: true,
       grass: true,
+      wildflora: true,
       moss: true,
       petals: true,
       calRefs: true,
@@ -93,7 +94,8 @@ export class DebugOverlay {
     );
     plane.rotation.x = -Math.PI / 2;
     g.add(plane);
-    g.visible = true;
+    // State starts with the grid off. Do not force it visible here.
+    g.visible = false;
   }
 
   /**
@@ -283,8 +285,9 @@ export class DebugOverlay {
     if (engine?.canopy?.meshFar) engine.canopy.meshFar.visible = s.canopy;
     else if (engine?.canopy?.mesh) engine.canopy.mesh.visible = s.canopy;
     if (engine?.grass?.group) engine.grass.group.visible = s.grass;
+    if (engine?.wildflora?.group) engine.wildflora.group.visible = s.wildflora !== false;
     if (engine?.moss?.group) engine.moss.group.visible = s.moss;
-    if (engine?.barkMoss) engine.barkMoss.visible = s.moss;
+    if (engine?.barkMoss?.group) engine.barkMoss.group.visible = s.moss;
     if (engine?.fallingPetals?.instancedMesh) {
       engine.fallingPetals.instancedMesh.visible = s.petals;
     }
@@ -319,6 +322,7 @@ export class DebugOverlay {
       s.bark = true;
       s.canopy = true;
       s.grass = true;
+      s.wildflora = true;
       s.moss = true;
       s.petals = true;
       s.groundPlane = false;
@@ -330,6 +334,7 @@ export class DebugOverlay {
       s.bark = false;
       s.canopy = false;
       s.grass = false;
+      s.wildflora = false;
       s.moss = false;
       s.petals = false;
       s.skeleton = true;
@@ -340,6 +345,7 @@ export class DebugOverlay {
     } else if (name === 'mesh') {
       s.canopy = false;
       s.grass = false;
+      s.wildflora = false;
       s.moss = false;
       s.petals = false;
       s.wireframe = true;
@@ -349,6 +355,7 @@ export class DebugOverlay {
     } else if (name === 'roots') {
       s.canopy = false;
       s.grass = false;
+      s.wildflora = false;
       s.moss = false;
       s.petals = false;
       s.skeleton = true;

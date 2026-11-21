@@ -13,3 +13,6 @@ coverage/
 *.local
 .idea/
 .vscode/
+# local scratch / probe harnesses (never ship)
+scripts/_dbg*
+tests/_*.spec.js

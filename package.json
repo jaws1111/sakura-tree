@@ -1,7 +1,7 @@
 {
   "name": "sakura-tree",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,11 +11,13 @@
     "test:qc:headed": "playwright test --headed",
     "bench:rebuild": "node scripts/bench-rebuild.mjs",
     "bench:mesher": "node scripts/bench-mesher.mjs",
-    "test:mesh": "node scripts/test-mesher.mjs"
+    "bench:tree-size": "node scripts/bench-tree-size.mjs",
+    "test:mesh": "node scripts/test-mesher.mjs",
+    "test:petals": "node scripts/sim-petals.mjs --assert"
   },
   "dependencies": {
     "@playwright/test": "1.64.1",
-    "three": "^0.170.0"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "vite": "^6.0.0"

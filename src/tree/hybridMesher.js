@@ -185,3 +185,18 @@ export function bakeHybrid(skeleton, opts = {}) {
   });
   return { geometry, stats, chains, sdf };
 }
+
+/**
+ * Rebuild blossom-seat radius probe after a worker bake (functions don't survive postMessage).
+ * Cheap vs full surface-nets — only chains + tube ring tables.
+ * @param {import('./skeleton.js').Skeleton} skeleton
+ * @param {object} [opts]
+ */
+export function attachWoodSurface(skeleton, opts = {}) {
+  const o = { ...HYBRID_DEFAULTS, ...opts };
+  const rCut = o.sdfOnly ? 0 : Math.max(o.rCutMin, o.rCutScale * (o.cellM ?? 0.04));
+  const { chains, edgeChain, edgeSeg } = buildChains(skeleton, { rCut });
+  const tubeOpts = { minSides: o.minSides, capBase: o.capTubeBase };
+  skeleton.woodSurface = createWoodSurface(chains, edgeChain, edgeSeg, tubeOpts);
+  return skeleton.woodSurface;
+}

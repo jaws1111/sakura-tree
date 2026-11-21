@@ -69,21 +69,37 @@ export function buildChains(skeleton, opts = {}) {
 
   // work list of [startNode, firstChild, parentChain, depth]
   const work = [];
-  if (nodes[0].children.length) work.push([0, dominantChildId(nodes, 0), -1, 0]);
+  // Each node may begin a chain once. Re-queueing siblings at every chain that
+  // shares a start node (the collar) made this list grow without bound.
+  const queued = new Set();
+  const consumed = new Set();
+  const enqueue = (from, child, parentChain, depth) => {
+    if (child == null || child < 0 || queued.has(child) || consumed.has(child)) return;
+    queued.add(child);
+    work.push([from, child, parentChain, depth]);
+  };
+  if (nodes[0].children.length) enqueue(0, dominantChildId(nodes, 0), -1, 0);
 
   while (work.length) {
     const [startId, firstId, parentChain, depth] = work.pop();
+    if (consumed.has(firstId)) continue;
     const id = chains.length;
     const ids = [startId, firstId];
     let cur = firstId;
-    const forks = [];
+    consumed.add(firstId);
+    // Siblings of the chain we just entered (roots off the collar, side limbs at a fork).
+    // The walk below starts at firstId, so it never sees these.
+    for (const k of nodes[startId].children) enqueue(startId, k, id, depth + 1);
     for (;;) {
       const kids = nodes[cur].children;
       if (!kids.length) break;
       const dom = dominantChildId(nodes, cur);
-      for (const k of kids) if (k !== dom) forks.push([cur, k]);
+      if (dom == null || dom < 0 || dom === cur || consumed.has(dom)) break;
+      for (const k of kids) if (k !== dom) enqueue(cur, k, id, depth + 1);
       ids.push(dom);
+      consumed.add(dom);
       cur = dom;
+      if (ids.length > nodes.length) break;
     }
 
     const n = ids.length;
@@ -158,7 +174,6 @@ export function buildChains(skeleton, opts = {}) {
     c.tailStart = c.head >= 2 ? c.head - 1 : 0;
 
     chains.push(c);
-    for (const [fn, fk] of forks) work.push([fn, fk, id, depth + 1]);
   }
   return { chains, rCut, edgeChain, edgeSeg };
 }

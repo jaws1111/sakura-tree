@@ -216,6 +216,34 @@ export function mountAnalysisGui(opts) {
     return ctl;
   }
 
+  function select(parent, d) {
+    const row = el(`<label class="row"><span class="k"></span><select></select></label>`);
+    row.querySelector('.k').textContent = d.label;
+    const input = row.querySelector('select');
+    for (const opt of d.options || []) {
+      const o = document.createElement('option');
+      o.value = String(opt.value);
+      o.textContent = opt.label ?? String(opt.value);
+      input.appendChild(o);
+    }
+    input.value = String(d.value);
+    if (d.testid) input.setAttribute('data-testid', d.testid);
+    input.setAttribute('aria-label', d.label);
+    input.addEventListener('change', () => d.apply(input.value));
+    const ctl = {
+      row,
+      input,
+      get: () => input.value,
+      set: (v, apply = true) => {
+        input.value = String(v);
+        if (apply) d.apply(input.value);
+      }
+    };
+    registry.set(d.key, ctl);
+    parent.appendChild(row);
+    return ctl;
+  }
+
   function checkbox(parent, d) {
     const row = el(`<label class="row"><span class="k"></span><input type="checkbox"/></label>`);
     row.querySelector('.k').textContent = d.label;
@@ -749,7 +777,49 @@ export function mountAnalysisGui(opts) {
   uniformSlider('bumpAmt', 'Bump strength', 0, 1.6, 0.02, 'uBumpAmt', 0.5);
   uniformSlider('detailTile', 'Texture tiling ×', 0.5, 2.5, 0.05, 'uDetailTile', 1);
   uniformSlider('wet', 'Wetness', 0, 1, 0.02, 'uWet', 0);
-  uniformSlider('flowers', 'Wild flowers', 0, 1.6, 0.05, 'uFlowerAmt', 1.05);
+  slider(groundPane, {
+    key: 'flowers',
+    label: 'Flower beds (ground paint)',
+    min: 0,
+    max: 1.6,
+    step: 0.05,
+    value: engine.ecology?.flowers ?? 1.05,
+    live: false,
+    apply: (v) => {
+      engine.ecology.flowers = v;
+      if (engine.terrain?.uniforms?.uFlowerAmt) engine.terrain.uniforms.uFlowerAmt.value = v;
+      engine.wildflora?.setAmount?.(v);
+    }
+  });
+  slider(groundPane, {
+    key: 'wildfloraCount',
+    label: 'Flower plants (3D)',
+    min: 50,
+    max: engine.wildflora?.maxCount ?? 42000,
+    step: 50,
+    value: engine.wildflora?.targetCount ?? 420,
+    live: false,
+    format: (v) => {
+      const n = Math.round(v);
+      return n >= 1000 ? `${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}k` : String(n);
+    },
+    apply: (v) => engine.wildflora?.setCount?.(v)
+  });
+  slider(groundPane, {
+    key: 'wildfloraRadius',
+    label: 'Flower spread (m)',
+    min: 12,
+    max: 48,
+    step: 1,
+    value: 24,
+    live: false,
+    format: (v) => `${Math.round(v)} m`,
+    apply: (v) => engine.wildflora?.setRadius?.(v)
+  });
+  hint(
+    groundPane,
+    '3D plants go from ~50 to 42k (~100× default). Spread grows with density; high counts drop near LOD / shadows automatically.'
+  );
 
   heading(groundPane, 'Grass');
   slider(groundPane, {
@@ -1154,10 +1224,61 @@ export function mountAnalysisGui(opts) {
   const fx = actions.postFX;
   checkbox(viewPane, {
     key: 'postFxEnabled',
-    label: 'Bloom / god rays / SMAA',
+    label: 'Bloom / god rays / AA / DOF',
     testid: 'postfx-enabled',
     value: fx ? fx.enabled : true,
     apply: (v) => fx?.setEnabled(v)
+  });
+  select(viewPane, {
+    key: 'postFxAa',
+    label: 'Anti-aliasing',
+    testid: 'postfx-aa',
+    value: fx?.aaMode ?? 'msaa4smaa',
+    options: [
+      { value: 'off', label: 'Off' },
+      { value: 'fxaa', label: 'FXAA (cheap)' },
+      { value: 'smaa', label: 'SMAA' },
+      { value: 'msaa2', label: 'MSAA 2×' },
+      { value: 'msaa4', label: 'MSAA 4×' },
+      { value: 'msaa4smaa', label: 'MSAA 4× + SMAA' }
+    ],
+    apply: (v) => fx?.setAaMode?.(v)
+  });
+  checkbox(viewPane, {
+    key: 'postFxDof',
+    label: 'Depth of field',
+    testid: 'postfx-dof',
+    value: Boolean(fx?.dof),
+    apply: (v) => fx?.setDof?.(v)
+  });
+  slider(viewPane, {
+    key: 'postFxDofRange',
+    label: 'DOF focus range (m)',
+    min: 2,
+    max: 40,
+    step: 1,
+    value: fx?.getDofState?.()?.range ?? 12,
+    testid: 'postfx-dof-range',
+    digits: 0,
+    apply: (v) => fx?.setDofRange?.(v)
+  });
+  slider(viewPane, {
+    key: 'postFxDofBlur',
+    label: 'DOF blur',
+    min: 0,
+    max: 0.02,
+    step: 0.001,
+    value: fx?.getDofState?.()?.maxblur ?? 0.008,
+    testid: 'postfx-dof-blur',
+    digits: 3,
+    apply: (v) => fx?.setDofMaxBlur?.(v)
+  });
+  checkbox(viewPane, {
+    key: 'postFxDofThin',
+    label: 'Simplify out-of-focus flora',
+    testid: 'postfx-dof-thin',
+    value: fx?.getDofState?.()?.thin !== false,
+    apply: (v) => fx?.setDofThin?.(v)
   });
   slider(viewPane, {
     key: 'postFxBloom',
@@ -1167,7 +1288,6 @@ export function mountAnalysisGui(opts) {
     step: 0.05,
     value: 1,
     testid: 'postfx-bloom',
-    format: (v) => v.toFixed(2),
     apply: (v) => fx?.setBloom(v)
   });
   slider(viewPane, {
@@ -1178,10 +1298,12 @@ export function mountAnalysisGui(opts) {
     step: 0.05,
     value: 1,
     testid: 'postfx-rays',
-    format: (v) => v.toFixed(2),
     apply: (v) => fx?.setGodrays(v)
   });
-  hint(viewPane, 'Bloom is soft; shafts peak at sunrise/sunset. SMAA restores edges after the composer.');
+  hint(
+    viewPane,
+    'AA: Off / FXAA / SMAA / MSAA. DOF blurs background and forces far LOD + thinning on flora (saves draws). MSAA auto-drops while DOF is on.'
+  );
 
   function syncCinema() {
     if (!cinema) return;
@@ -1232,6 +1354,7 @@ export function mountAnalysisGui(opts) {
     ['showRoots', 'Show roots'],
     ['canopy', 'Canopy blossoms'],
     ['grass', 'Grass'],
+    ['wildflora', 'Wildflora (flowers)'],
     ['moss', 'Moss'],
     ['petals', 'Falling petals'],
     ['calRefs', '1 m cube / human']

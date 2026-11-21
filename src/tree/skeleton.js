@@ -24,6 +24,26 @@ import {
 
 export const LEONARDO_DELTA = 2.45;
 
+/**
+ * Tree-size geometry used by every growth pass (module-scoped because the passes are synchronous helpers; it is set at
+ * the start of buildSpaceColonizationSkeleton and always restored). Defaults reproduce the v1.0/1.1 hero tree exactly.
+ * @typedef {{H:number, Rc:number, trunkR:number, rootDepth:number, taprootDepth:number, rootSpread:number, rootBaseR:number}} TreeGeom
+ */
+/** @returns {TreeGeom} */
+export function makeTreeGeom({ heightM = TREE_HEIGHT_M, crownRadiusM = CROWN_RADIUS_M, trunkBaseRadiusM = TRUNK_BASE_RADIUS_M } = {}) {
+  const rs = Math.min(2.2, Math.max(0.35, heightM / TREE_HEIGHT_M)); // roots scale with tree, but less than linearly small
+  return {
+    H: heightM,
+    Rc: crownRadiusM,
+    trunkR: trunkBaseRadiusM,
+    rootDepth: ROOT_DEPTH_M * rs,
+    taprootDepth: TAPROOT_DEPTH_M * rs,
+    rootSpread: crownRadiusM * 1.05,
+    rootBaseR: ROOT_BASE_RADIUS_M * (trunkBaseRadiusM / TRUNK_BASE_RADIUS_M)
+  };
+}
+let G = makeTreeGeom();
+
 /** @typedef {'collar'|'trunk'|'branch'|'twig'|'root'|'taproot'} NodeKind */
 
 /** @typedef {{ x: number, y: number, z: number }} Vec3 */
@@ -195,9 +215,9 @@ function makeRng(seed) {
  */
 export function scatterAttractors(n, rng, forkYM = Y_FORK_M) {
   const pts = [];
-  const H = TREE_HEIGHT_M;
+  const H = G.H;
   const Yf = Math.max(0.2, Math.min(H * 0.75, forkYM));
-  const Rc = CROWN_RADIUS_M;
+  const Rc = G.Rc;
   let guard = 0;
   while (pts.length < n && guard < n * 50) {
     guard += 1;
@@ -227,24 +247,35 @@ export function scatterAttractors(n, rng, forkYM = Y_FORK_M) {
 /**
  * Scatter underground root attractors in a shallow spreading plate.
  * Biased toward the upper soil horizon (cherry laterals are shallow).
- * y ∈ (−ROOT_DEPTH_M, −0.04], radial ≤ ROOT_SPREAD_M.
+ * y ∈ (−G.rootDepth, −0.04], radial ≤ G.rootSpread.
  * @param {number} n
  * @param {() => number} rng
  * @returns {Vec3[]}
  */
-export function scatterRootAttractors(n, rng) {
+export function scatterRootAttractors(n, rng, rootEmergence = 0) {
   const pts = [];
-  const depth = ROOT_DEPTH_M;
-  const spread = ROOT_SPREAD_M;
+  const depth = G.rootDepth;
+  const spread = G.rootSpread;
+  const emerge = Math.max(0, Math.min(1, rootEmergence));
+  // How high surface attractors may sit above soil (m) — buttress / nebari flare
+  const emergeH = 0.12 + 0.7 * emerge;
   let guard = 0;
   while (pts.length < n && guard < n * 50) {
     guard += 1;
-    // Bias shallow: y = −depth * u^1.7 → more samples near surface
     const u = rng();
-    const y = -0.04 - (depth - 0.04) * Math.pow(u, 1.7);
-    const depthT = Math.min(1, -y / depth);
-    // Plate widens with slight depth then contracts (root bowl)
-    const rEnv = spread * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, depthT * 1.15)));
+    let y;
+    if (emerge > 0.02 && rng() < 0.28 + 0.5 * emerge) {
+      // Surface / above-ground plate around the collar
+      y = -0.02 + emergeH * Math.pow(rng(), 0.55);
+    } else {
+      // Bias shallow: y = −depth * u^1.7 → more samples near surface
+      y = -0.04 - (depth - 0.04) * Math.pow(u, 1.7);
+    }
+    const depthT = y < 0 ? Math.min(1, -y / depth) : 0;
+    const rEnv =
+      y >= 0
+        ? spread * (0.25 + 0.45 * emerge)
+        : spread * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, depthT * 1.15)));
     const ang = rng() * Math.PI * 2;
     const r = Math.sqrt(rng()) * rEnv;
     const x = Math.cos(ang) * r;
@@ -263,8 +294,27 @@ export function scatterRootAttractors(n, rng) {
  * @returns {Skeleton}
  */
 export function buildSpaceColonizationSkeleton(params = {}) {
+  const prev = G;
+  G = makeTreeGeom({
+    heightM: params.heightM,
+    crownRadiusM: params.crownRadiusM,
+    trunkBaseRadiusM: params.trunkBaseRadiusM
+  });
+  try {
+    const sk = buildSkeletonImpl(params);
+    sk.heightM = G.H;
+    sk.crownRadiusM = G.Rc;
+    sk.trunkBaseRadiusM = G.trunkR;
+    return sk;
+  } finally {
+    G = prev;
+  }
+}
+
+function buildSkeletonImpl(params) {
   const {
     seed = 42,
+    maxAerialNodes = 28_000,
     attractorCount = 900,
     rootAttractorCount = 420,
     stepPrimaryM = 0.25,
@@ -278,6 +328,11 @@ export function buildSpaceColonizationSkeleton(params = {}) {
     maxRootIterations = 140,
     tropism = 0.14,
     geotropism = 0.28, // downward bias for roots
+    /**
+     * 0 = classic underground-only roots.
+     * 1 = many surface laterals / buttress flares rise above the soil (nebari).
+     */
+    rootEmergence = 0,
     includeRoots = true,
     leaderCount = 6,
     /** Relative density of blossom-attachment (thin) shoots. 1 = default. */
@@ -290,10 +345,10 @@ export function buildSpaceColonizationSkeleton(params = {}) {
 
   const dens = Math.max(0.15, Math.min(4, Number(twigDensity) || 1));
   const branchMul = Math.max(0.35, Math.min(5, Number(twigBranchMult) || 2));
-  const forkY = Math.max(0.25, Math.min(TREE_HEIGHT_M * 0.72, Number(forkYM) || Y_FORK_M));
+  const forkY = Math.max(0.25, Math.min(G.H * 0.72, Number(forkYM) || Y_FORK_M));
   // Soft-cap expensive twig passes (UI can go to 3–4×; wall-clock stays interactive)
   const densEff = Math.min(dens, 2.0);
-  const MAX_AERIAL_NODES = 28_000;
+  const MAX_AERIAL_NODES = Math.max(2000, Math.round(Number(maxAerialNodes) || 28_000));
 
   const rng = makeRng(seed);
 
@@ -323,17 +378,19 @@ export function buildSpaceColonizationSkeleton(params = {}) {
   const collarId = collar.id;
 
   // ── Underground: taproot + lateral colonization ─────────────
+  const emergence = Math.max(0, Math.min(1, Number(rootEmergence) || 0));
   if (includeRoots) {
     growTaproot(nodes, addNode, collarId, stepRootM);
-    seedLateralRootLeaders(nodes, addNode, collarId, rng, stepRootM);
+    seedLateralRootLeaders(nodes, addNode, collarId, rng, stepRootM, emergence);
     growRootColonization(nodes, addNode, {
       rng,
-      attractors: scatterRootAttractors(rootAttractorCount, rng),
+      attractors: scatterRootAttractors(rootAttractorCount, rng, emergence),
       stepRootM,
       rootKillRadiusM,
       rootInfluenceRadiusM,
       maxRootIterations,
-      geotropism
+      geotropism: geotropism * (1 - 0.65 * emergence),
+      rootEmergence: emergence
     });
   }
 
@@ -397,7 +454,7 @@ export function buildSpaceColonizationSkeleton(params = {}) {
       const outward = normalize(v3(p.x, 0, p.z));
       if (len(outward) > 0.01) dir = normalize(add(dir, scale(outward, 0.08)));
       const nextPos = add(nodes[nodeId].position, scale(dir, step));
-      if (nextPos.y > TREE_HEIGHT_M + 0.15) continue;
+      if (nextPos.y > G.H + 0.15) continue;
       if (nextPos.y < forkY * 0.85 && nodeId !== forkId) {
         if (Math.hypot(nextPos.x, nextPos.z) > 0.6) continue;
       }
@@ -453,6 +510,16 @@ export function buildSpaceColonizationSkeleton(params = {}) {
   }
   assignArcLengths(nodes);
   assignLeonardoRadii(nodes);
+  // Nebari flare: thicken laterals that crest the soil so the hybrid mesher keeps them visible
+  if (emergence > 0.02) {
+    for (const n of nodes) {
+      if (!isRootKind(n.kind)) continue;
+      if (n.position.y < -0.1) continue;
+      const lift = Math.max(0, Math.min(1, (n.position.y + 0.1) / (0.1 + emergence * 0.75)));
+      const flare = G.rootBaseR * (0.28 + 0.7 * emergence * lift);
+      n.radius = Math.max(n.radius, flare);
+    }
+  }
   assignParallelTransport(nodes);
 
   const edges = buildCapsuleEdges(nodes);
@@ -529,9 +596,9 @@ function growFineTwigs(nodes, addNode, opts) {
         add(dir, v3((rng() - 0.5) * 0.25, (rng() - 0.5) * 0.1, (rng() - 0.5) * 0.25))
       );
       const nextPos = add(nodes[nodeId].position, scale(dir, stepTwigM));
-      if (nextPos.y > TREE_HEIGHT_M + 0.25) continue;
+      if (nextPos.y > G.H + 0.25) continue;
       if (nextPos.y < forkY * 0.85) continue;
-      if (Math.hypot(nextPos.x, nextPos.z) > CROWN_RADIUS_M * 1.15) continue;
+      if (Math.hypot(nextPos.x, nextPos.z) > G.Rc * 1.15) continue;
       grown.push(addNode(nextPos, nodeId, 'twig'));
     }
     if (grown.length === 0) break;
@@ -571,7 +638,7 @@ function growTerminalTwigs(nodes, addNode, rng, stepM, dens = 1, branchMul = 2, 
       const lenStep = stepM * (0.7 + rng() * 0.55);
       let p = add(leaf.position, scale(dir, lenStep));
       if (p.y < forkY) p.y = forkY + 0.05;
-      if (p.y > TREE_HEIGHT_M + 0.2) continue;
+      if (p.y > G.H + 0.2) continue;
       const tw = addNode(p, leaf.id, 'twig');
       // Extend more often when branching multiplier is high
       if (rng() > 0.55 / Math.max(0.5, branchMul)) {
@@ -579,7 +646,7 @@ function growTerminalTwigs(nodes, addNode, rng, stepM, dens = 1, branchMul = 2, 
           add(dir, v3((rng() - 0.5) * 0.4, 0.15 + rng() * 0.25, (rng() - 0.5) * 0.4))
         );
         const p2 = add(tw.position, scale(dir2, lenStep * 0.75));
-        if (p2.y <= TREE_HEIGHT_M + 0.25) addNode(p2, tw.id, 'twig');
+        if (p2.y <= G.H + 0.25) addNode(p2, tw.id, 'twig');
       }
     }
   }
@@ -665,8 +732,8 @@ function growThinScaffoldBoom(
       const lenStep = stepM * (0.55 + rng() * 0.65);
       let p = add(n.position, scale(dir, lenStep));
       if (p.y < forkY * 0.95) p.y = forkY * 0.95 + 0.02;
-      if (p.y > TREE_HEIGHT_M + 0.25) continue;
-      if (Math.hypot(p.x, p.z) > CROWN_RADIUS_M * 1.2) continue;
+      if (p.y > G.H + 0.25) continue;
+      if (Math.hypot(p.x, p.z) > G.Rc * 1.2) continue;
       const tw = addNode(p, n.id, 'twig');
       added += 1;
       if (rng() > 0.4 && added < maxAdd) {
@@ -675,9 +742,9 @@ function growThinScaffoldBoom(
         );
         const p2 = add(tw.position, scale(dir2, lenStep * 0.7));
         if (
-          p2.y <= TREE_HEIGHT_M + 0.25 &&
+          p2.y <= G.H + 0.25 &&
           p2.y >= forkY * 0.9 &&
-          Math.hypot(p2.x, p2.z) <= CROWN_RADIUS_M * 1.2
+          Math.hypot(p2.x, p2.z) <= G.Rc * 1.2
         ) {
           addNode(p2, tw.id, 'twig');
           added += 1;
@@ -689,11 +756,11 @@ function growThinScaffoldBoom(
 
 /** Central tap / sinker root straight-ish down from collar. */
 function growTaproot(nodes, addNode, collarId, stepRootM) {
-  const steps = Math.max(3, Math.round(TAPROOT_DEPTH_M / stepRootM));
+  const steps = Math.max(3, Math.round(G.taprootDepth / stepRootM));
   let prevId = collarId;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    const y = -t * TAPROOT_DEPTH_M;
+    const y = -t * G.taprootDepth;
     // Mild corkscrew so it isn't a perfect stick
     const wobble = 0.03 * Math.sin(i * 1.3);
     const n = addNode(v3(wobble, y, wobble * 0.5), prevId, 'taproot');
@@ -702,11 +769,16 @@ function growTaproot(nodes, addNode, collarId, stepRootM) {
 }
 
 /** Seed several primary laterals from collar + upper taproot. */
-function seedLateralRootLeaders(nodes, addNode, collarId, rng, stepRootM) {
-  const leaderCount = 6;
+function seedLateralRootLeaders(nodes, addNode, collarId, rng, stepRootM, rootEmergence = 0) {
+  const emerge = Math.max(0, Math.min(1, rootEmergence));
+  const leaderCount = 6 + Math.round(emerge * 4);
   for (let i = 0; i < leaderCount; i++) {
     const a = (i / leaderCount) * Math.PI * 2 + rng() * 0.2;
-    const dip = 0.25 + rng() * 0.35; // downward component
+    // With emergence, some leaders rise into a buttress flare instead of diving
+    const dip =
+      emerge > 0.05 && i % 3 === 0
+        ? -0.05 - emerge * 0.35 * rng()
+        : 0.25 + rng() * 0.35 * (1 - 0.7 * emerge);
     const dir = normalize(v3(Math.cos(a), -dip, Math.sin(a)));
     addNode(add(nodes[collarId].position, scale(dir, stepRootM)), collarId, 'root');
   }
@@ -714,10 +786,10 @@ function seedLateralRootLeaders(nodes, addNode, collarId, rng, stepRootM) {
   // Extra laterals branching from upper taproot nodes (first ~40% of depth)
   for (const n of nodes) {
     if (n.kind !== 'taproot') continue;
-    if (n.position.y < -ROOT_DEPTH_M * 0.45) continue;
+    if (n.position.y < -G.rootDepth * 0.45) continue;
     if (rng() > 0.45) continue;
     const a = rng() * Math.PI * 2;
-    const dir = normalize(v3(Math.cos(a), -0.15 - rng() * 0.25, Math.sin(a)));
+    const dir = normalize(v3(Math.cos(a), -0.15 - rng() * 0.25 * (1 - emerge), Math.sin(a)));
     addNode(add(n.position, scale(dir, stepRootM * 0.9)), n.id, 'root');
   }
 }
@@ -734,8 +806,12 @@ function growRootColonization(nodes, addNode, opts) {
     rootKillRadiusM,
     rootInfluenceRadiusM,
     maxRootIterations,
-    geotropism
+    geotropism,
+    rootEmergence = 0
   } = opts;
+  const emerge = Math.max(0, Math.min(1, rootEmergence));
+  // At emerge=1, laterals may crest ~0.7 m above soil (visible nebari / buttress)
+  const surfaceCap = -0.03 + emerge * 0.72;
 
   for (let iter = 0; iter < maxRootIterations && attractors.length > 0; iter++) {
     const Di = rootInfluenceRadiusM * (iter < maxRootIterations * 0.5 ? 1 : 0.75);
@@ -788,14 +864,18 @@ function growRootColonization(nodes, addNode, opts) {
 
       let nextPos = add(nodes[nodeId].position, scale(dir, step));
 
-      // Stay underground (just below soil surface)
-      if (nextPos.y > -0.03) {
-        nextPos = { x: nextPos.x, y: -0.03 - rng() * 0.02, z: nextPos.z };
+      // Clamp to soil surface — or allow a nebari flare when rootEmergence > 0
+      if (nextPos.y > surfaceCap) {
+        nextPos = {
+          x: nextPos.x,
+          y: surfaceCap - (emerge > 0.05 ? rng() * 0.02 : 0.03 + rng() * 0.02),
+          z: nextPos.z
+        };
       }
       // Depth clamp
-      if (nextPos.y < -ROOT_DEPTH_M - 0.15) continue;
+      if (nextPos.y < -G.rootDepth - 0.15) continue;
       // Radial clamp near drip-line
-      if (Math.hypot(nextPos.x, nextPos.z) > ROOT_SPREAD_M * 1.08) continue;
+      if (Math.hypot(nextPos.x, nextPos.z) > G.rootSpread * 1.08) continue;
 
       const child = addNode(nextPos, nodeId, 'root');
       grown.push(child);
@@ -885,7 +965,7 @@ export function assignLeonardoRadii(nodes) {
       if (id === 0) continue;
       maxShoot = Math.max(maxShoot, nodes[id].radius);
     }
-    const scaleR = TRUNK_BASE_RADIUS_M / Math.max(trunkRoot.radius, 1e-6);
+    const scaleR = G.trunkR / Math.max(trunkRoot.radius, 1e-6);
     for (const id of shootOrder) {
       if (id === 0) continue;
       nodes[id].radius = Math.max(TWIG_MIN_RADIUS_M, nodes[id].radius * scaleR);
@@ -914,12 +994,12 @@ export function assignLeonardoRadii(nodes) {
     n.radius = Math.pow(sum, 1 / delta);
   }
 
-  // Normalize primary laterals / upper taproot to ROOT_BASE_RADIUS_M
+  // Normalize primary laterals / upper taproot to G.rootBaseR
   const primaryRoots = rootChild(0);
   let maxPrimary = 0;
   for (const id of primaryRoots) maxPrimary = Math.max(maxPrimary, nodes[id].radius);
   if (maxPrimary > 1e-8) {
-    const scaleRoot = ROOT_BASE_RADIUS_M / maxPrimary;
+    const scaleRoot = G.rootBaseR / maxPrimary;
     for (const id of rootOrder) {
       const tip =
         nodes[id].kind === 'taproot' ? TAPROOT_TIP_RADIUS_M : ROOT_TIP_RADIUS_M;
@@ -928,7 +1008,7 @@ export function assignLeonardoRadii(nodes) {
   }
 
   // Collar = trunk flare (roots attach but do not redefine bole radius)
-  collar.radius = TRUNK_BASE_RADIUS_M;
+  collar.radius = G.trunkR;
 
   // Force lean tips: every aerial leaf / twig stays thin so MC skips them
   // but canopy has real attachment points.

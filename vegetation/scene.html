@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vegetation meadow</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=IBM+Plex+Sans:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --ink: #1c2a1f;
+        --foam: #f2f6ef;
+        --moss: #3d5c45;
+        --glass: rgba(28, 42, 31, 0.58);
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #6f8474;
+        font-family: 'IBM Plex Sans', system-ui, sans-serif;
+        color: var(--foam);
+      }
+      #canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #chrome {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 2;
+      }
+      #title {
+        position: absolute;
+        left: 1.25rem;
+        top: 1.1rem;
+        max-width: min(22rem, 72vw);
+      }
+      #title h1 {
+        margin: 0;
+        font-family: Fraunces, Georgia, serif;
+        font-weight: 650;
+        font-size: clamp(1.45rem, 2.6vw, 2rem);
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+        text-shadow: 0 1px 18px rgba(20, 35, 24, 0.45);
+      }
+      #title p {
+        margin: 0.45rem 0 0;
+        font-size: 0.92rem;
+        line-height: 1.4;
+        color: rgba(242, 246, 239, 0.88);
+        text-shadow: 0 1px 10px rgba(20, 35, 24, 0.4);
+      }
+      #hud {
+        position: absolute;
+        left: 1.1rem;
+        bottom: 1.1rem;
+        padding: 0.7rem 0.85rem;
+        border-radius: 10px;
+        background: var(--glass);
+        backdrop-filter: blur(10px);
+        font-size: 0.78rem;
+        line-height: 1.45;
+        max-width: min(26rem, 88vw);
+        box-shadow: 0 8px 28px rgba(12, 20, 14, 0.28);
+        pointer-events: auto;
+      }
+      #hud a {
+        color: #d7eccf;
+        text-decoration: none;
+        border-bottom: 1px solid rgba(215, 236, 207, 0.45);
+      }
+      #hud a:hover {
+        color: #fff;
+      }
+      #hud .err {
+        color: #ffb4ae;
+        margin-top: 0.35rem;
+      }
+      #controls {
+        position: absolute;
+        right: 1.1rem;
+        top: 1.1rem;
+        padding: 0.75rem 0.9rem;
+        border-radius: 10px;
+        background: var(--glass);
+        backdrop-filter: blur(10px);
+        box-shadow: 0 8px 28px rgba(12, 20, 14, 0.28);
+        pointer-events: auto;
+        min-width: min(16rem, 72vw);
+      }
+      #controls label {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 0.75rem;
+        font-family: Fraunces, Georgia, serif;
+        font-weight: 650;
+        font-size: 0.95rem;
+        margin-bottom: 0.45rem;
+      }
+      #controls .val {
+        font-family: 'IBM Plex Sans', system-ui, sans-serif;
+        font-weight: 500;
+        font-size: 0.85rem;
+        color: #d7eccf;
+      }
+      #controls .row {
+        margin-top: 0.65rem;
+      }
+      #controls .row:first-of-type {
+        margin-top: 0;
+      }
+      #controls input[type='range'] {
+        width: 100%;
+        accent-color: #8fbf7a;
+        cursor: pointer;
+      }
+      #controls .hint {
+        margin-top: 0.45rem;
+        font-size: 0.72rem;
+        opacity: 0.85;
+      }
+      #legend {
+        position: absolute;
+        right: 1.1rem;
+        bottom: 1.1rem;
+        padding: 0.7rem 0.85rem;
+        border-radius: 10px;
+        background: var(--glass);
+        backdrop-filter: blur(10px);
+        font-size: 0.75rem;
+        line-height: 1.5;
+        max-width: 12rem;
+        box-shadow: 0 8px 28px rgba(12, 20, 14, 0.28);
+      }
+      #legend strong {
+        display: block;
+        font-family: Fraunces, Georgia, serif;
+        font-weight: 650;
+        font-size: 0.9rem;
+        margin-bottom: 0.35rem;
+      }
+      #legend span {
+        display: flex;
+        gap: 0.45rem;
+        align-items: center;
+      }
+      #legend i {
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 50%;
+        display: inline-block;
+        flex: none;
+      }
+      #file-block {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+        background: linear-gradient(160deg, #5f7a62 0%, #3d5244 55%, #2a382e 100%);
+        color: var(--foam);
+      }
+      #file-block[hidden] {
+        display: none !important;
+      }
+      #file-block .card {
+        max-width: 34rem;
+        background: rgba(20, 30, 22, 0.72);
+        border-radius: 14px;
+        padding: 1.4rem 1.5rem;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+      }
+      #file-block h1 {
+        margin: 0 0 0.6rem;
+        font-family: Fraunces, Georgia, serif;
+        font-size: 1.55rem;
+      }
+      #file-block p {
+        margin: 0 0 0.75rem;
+        line-height: 1.45;
+      }
+      #file-block code {
+        display: block;
+        margin: 0.55rem 0;
+        padding: 0.65rem 0.75rem;
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.35);
+        font-size: 0.85rem;
+        word-break: break-all;
+      }
+      #file-block a {
+        color: #d7eccf;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="file-block" hidden>
+      <div class="card">
+        <h1>Open via Vite — not as a file</h1>
+        <p>
+          Browsers block ES modules on <code style="display:inline;padding:0.1rem 0.35rem">file://</code>
+          (CORS). Serve the project instead:
+        </p>
+        <code>npx vite --host 127.0.0.1 --port 5188</code>
+        <p>Then open:</p>
+        <code
+          ><a id="vite-link" href="http://127.0.0.1:5188/vegetation/scene.html"
+            >http://127.0.0.1:5188/vegetation/scene.html</a
+          ></code
+        >
+      </div>
+    </div>
+    <canvas id="canvas"></canvas>
+    <div id="chrome">
+      <div id="title">
+        <h1>Meadow sample</h1>
+        <p>All batch‑1 plants in organic patches — soft sun shadows, IBL, GTAO.</p>
+      </div>
+      <div id="controls">
+        <div class="row">
+          <label for="count-slider">Plants <span class="val" id="count-value">…</span></label>
+          <input id="count-slider" type="range" min="8" max="100000" step="1" value="126" disabled />
+        </div>
+        <div class="row">
+          <label for="size-slider">Meadow size <span class="val" id="size-value">7.5 m</span></label>
+          <input id="size-slider" type="range" min="4" max="60" step="0.5" value="7.5" disabled />
+        </div>
+        <div class="hint">Size + plant count set density · LOD by camera · <code>?count=&amp;size=</code></div>
+      </div>
+      <div id="hud">
+        <div id="hud-label">Loading meadow…</div>
+        <div id="perf-label" style="margin-top:0.25rem;opacity:0.9">… fps</div>
+        <div id="hud-err" class="err" hidden></div>
+        <div style="margin-top: 0.4rem">
+          <a href="./">Asset QC</a>
+          · drag to orbit · scroll to zoom
+        </div>
+      </div>
+      <div id="legend">
+        <strong>Patches</strong>
+        <div id="legend-list"></div>
+      </div>
+    </div>
+    <script type="module">
+      if (location.protocol === 'file:') {
+        document.getElementById('file-block').hidden = false;
+        document.getElementById('chrome').hidden = true;
+        document.getElementById('canvas').hidden = true;
+      } else {
+        await import('./src/scene.js');
+      }
+    </script>
+  </body>
+</html>

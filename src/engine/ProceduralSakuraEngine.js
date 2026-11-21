@@ -13,6 +13,7 @@ import {
 import { createTerrain, heightAt, setLandscape } from '../env/terrain.js';
 import { GroundMaps } from '../env/groundMaps.js';
 import { createGrass } from '../env/grass.js';
+import { createWildflora } from '../env/wildflora.js';
 import { createMoss, createBarkMoss } from '../env/moss.js';
 import { Atmosphere } from '../env/atmosphere.js';
 import { createCsmShadows } from '../env/csmShadows.js';
@@ -213,6 +214,18 @@ export class ProceduralSakuraEngine {
     this.grass = createGrass({ ...this._grassOpts, maps: this.groundMaps });
     this.scene.add(this.grass.group);
 
+    this.wildflora = createWildflora({
+      maps: this.groundMaps,
+      amount: options.wildflora?.amount ?? 1.05,
+      count: options.wildflora?.count,
+      radiusM: options.wildflora?.radiusM,
+      // Off by default — CSM multiplies every flora LOD into shadow draws
+      castShadow: Boolean(options.wildflora?.castShadow),
+      csm
+    });
+    this.scene.add(this.wildflora.group);
+    this.features.wildflora = true;
+
     this.moss = createMoss({
       maps: this.groundMaps,
       maxCushions: config.groundMossCount,
@@ -254,6 +267,7 @@ export class ProceduralSakuraEngine {
     // Explicit roots in case something was temporarily detached
     this.csm.bindObject(this.terrain?.group ?? this.terrain?.mesh);
     this.csm.bindObject(this.grass?.group);
+    this.csm.bindObject(this.wildflora?.group);
     this.csm.bindObject(this.moss?.group);
     this.csm.bindObject(this.barkMoss?.group);
     this.csm.bindObject(this.barkMesh);
@@ -313,6 +327,7 @@ export class ProceduralSakuraEngine {
     if (this.groundMaps && Math.abs(this.groundMaps.crownRadiusM - R) > 1e-3) {
       this.groundMaps.setCrownRadius(R);
       this.grass?.rebuild();
+      this.wildflora?.rebuild?.();
       this.moss?.setCrownRadius(R);
     }
     this.onTreeSpecChanged?.(this.treeSpec);
@@ -709,6 +724,7 @@ export class ProceduralSakuraEngine {
     this.terrain?.refresh();
     this.groundMaps?.rebuild();
     this.grass?.rebuild();
+    this.wildflora?.rebuild?.();
     this.moss?.rebuild();
     this.river?.refresh?.();
     this.gardenProps?.refresh?.();
@@ -831,6 +847,7 @@ export class ProceduralSakuraEngine {
       // frozen simulation, but the camera-dependent parts (sky centring, grass / moss LOD) still follow the view
       this.atmosphere?.update(0, camera, this._frozenT);
       this.grass?.update(this._frozenT, camera);
+      this.wildflora?.update(this._frozenT, camera);
       this.moss?.update(this._frozenT, camera);
       this.csm?.update?.();
       return;
@@ -851,6 +868,7 @@ export class ProceduralSakuraEngine {
       c.barkMoss?.update?.(t);
     }
     this.grass?.update(t, camera);
+    this.wildflora?.update(t, camera);
     this.moss?.update(t, camera);
     this.barkMoss?.update(t);
 

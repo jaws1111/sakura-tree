@@ -88,7 +88,20 @@ const postFX = createPostFX({
   renderer,
   scene,
   camera,
-  getSunDir: () => engine?.atmosphere?.sunDir
+  getSunDir: () => engine?.atmosphere?.sunDir,
+  getFocusPoint: () => controls.target,
+  onDofChange: (state) => {
+    if (!engine?.wildflora) return;
+    if (state.enabled) {
+      engine.wildflora.setFocusPolicy({
+        distance: state.focus,
+        range: state.range,
+        thin: state.thin
+      });
+    } else {
+      engine.wildflora.setFocusPolicy(null);
+    }
+  }
 });
 // QC screenshots stay unfiltered for stable luma checks
 if (qcMode) postFX.setEnabled(false);

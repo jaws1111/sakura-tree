@@ -77,10 +77,13 @@ export class CanopyInstancer {
     this.material = material ?? SakuraMaterialFactory.createBlossomMaterial();
     this.meshNear = new THREE.InstancedMesh(this.geoNear, this.material, this.capacity);
     this.meshFar = new THREE.InstancedMesh(this.geoFar, this.material, this.capacity);
+    this.depthMaterial = SakuraMaterialFactory.createPetalDepthMaterial({ sway: true });
     for (const m of [this.meshNear, this.meshFar]) {
       m.castShadow = this.castShadow;
       m.receiveShadow = this.receiveShadow;
-      m.frustumCulled = true;
+      // InstancedMesh default bounds hug the base petal — light cameras would cull the crown
+      m.frustumCulled = false;
+      m.customDepthMaterial = this.depthMaterial; // SDF petal + sway in the shadow map
     }
     this.meshNear.name = 'sakura-canopy-lod0';
     this.meshFar.name = 'sakura-canopy-lod1';
@@ -106,7 +109,8 @@ export class CanopyInstancer {
     for (const m of [this.meshNear, this.meshFar]) {
       m.castShadow = this.castShadow;
       m.receiveShadow = this.receiveShadow;
-      m.frustumCulled = true;
+      m.frustumCulled = false;
+      m.customDepthMaterial = this.depthMaterial;
     }
     this.meshNear.name = 'sakura-canopy-lod0';
     this.meshFar.name = 'sakura-canopy-lod1';
@@ -171,6 +175,7 @@ export class CanopyInstancer {
       this.receiveShadow = Boolean(opts.receiveShadow);
       if (this.meshNear) this.meshNear.receiveShadow = this.receiveShadow;
       if (this.meshFar) this.meshFar.receiveShadow = this.receiveShadow;
+      SakuraMaterialFactory.setReceiveShadow(this.material, this.receiveShadow);
     }
     const mat = this.material;
     if (!mat) return;
@@ -182,7 +187,9 @@ export class CanopyInstancer {
       if (u?.uOpacity) u.uOpacity.value = op;
     }
     if (opts.roughness != null) {
-      mat.roughness = THREE.MathUtils.clamp(opts.roughness, 0.05, 1);
+      const r = THREE.MathUtils.clamp(opts.roughness, 0.05, 1);
+      mat.roughness = r;
+      if (u?.uRoughness) u.uRoughness.value = r;
     }
     if (u && opts.brightBoost != null) {
       u.uBrightBoost.value = THREE.MathUtils.clamp(opts.brightBoost, 0, 1.5);
@@ -207,8 +214,10 @@ export class CanopyInstancer {
       u?.uColorCenter?.value?.set?.(c);
       u?.uPetalCore?.value?.set?.(c);
     }
-    if (opts.emissiveIntensity != null && mat.emissiveIntensity != null) {
-      mat.emissiveIntensity = THREE.MathUtils.clamp(opts.emissiveIntensity, 0, 1.5);
+    if (opts.emissiveIntensity != null) {
+      const ei = THREE.MathUtils.clamp(opts.emissiveIntensity, 0, 1.5);
+      mat.emissiveIntensity = ei;
+      if (u?.uEmissiveIntensity) u.uEmissiveIntensity.value = ei;
     }
     mat.needsUpdate = true;
   }
@@ -227,6 +236,15 @@ export class CanopyInstancer {
   /** Fork height used for aerial filters (from last skeleton). */
   #forkY() {
     return this._skeleton?.forkYM ?? Y_FORK_M;
+  }
+
+  /** Tree height / crown radius of the last skeleton (v1.2 size model). */
+  #treeH() {
+    return this._skeleton?.heightM ?? TREE_HEIGHT_M;
+  }
+
+  #crownR() {
+    return this._skeleton?.crownRadiusM ?? CROWN_RADIUS_M;
   }
 
   /**
@@ -333,15 +351,17 @@ export class CanopyInstancer {
     }
     if (!thin.length || totalLen < 1e-4) return pts;
 
-    // Enough candidates for poisson fill; scale with want (was capped ~90k → >100k starved)
-    const targetSeats = Math.max(want * 2.2, want + 1500);
-    const step = Math.max(0.008, Math.min(0.06, totalLen / targetSeats));
-    // Extra ring seats when packing dense / high counts
-    const pocketN = want >= 80_000 || minDist < 0.03 ? 2 : 1;
+    // Oversample along length × golden-angle rings; poisson filters to minDist.
+    // Step must be < minDist so short twigs still yield multiple candidates.
+    const rings = want >= 80_000 ? 3 : want >= 25_000 || minDist < 0.04 ? 2 : 1;
+    const alongCap = Math.max(want * 2.2, want + 1500);
+    const step = Math.max(0.01, Math.min(minDist * 0.55, 0.05, totalLen / alongCap));
+    const targetSeats = Math.ceil(totalLen / step) * rings;
     const maxPts = Math.min(
       1_200_000,
-      Math.ceil(Math.max(targetSeats * pocketN * 1.15, want * 2.5))
+      Math.ceil(Math.max(targetSeats * 1.25, want * 2.8, want + 2000))
     );
+    const GOLDEN = Math.PI * (3 - Math.sqrt(5)); // ≈ 2.399 — even ring fill
 
     for (let ei = 0; ei < thin.length; ei++) {
       if (pts.length >= maxPts) break;
@@ -350,6 +370,7 @@ export class CanopyInstancer {
       const dy = e.pb.y - e.pa.y;
       const dz = e.pb.z - e.pa.z;
       const L = Math.hypot(dx, dy, dz) || 1;
+      // Length-proportional segments; never coarser than minDist along the limb
       const nSeg = Math.max(1, Math.floor(L / step));
       const phase = rand() * 0.55;
       const rAvg = (e.ra + e.rb) * 0.5;
@@ -368,7 +389,7 @@ export class CanopyInstancer {
       vx /= vLen;
       vy /= vLen;
       vz /= vLen;
-      // Prefer mid-span seats (tips handled separately, lightly)
+      const edgeSpin = ei * 0.618 + rand() * 0.2;
       for (let s = 0; s <= nSeg; s++) {
         if (pts.length >= maxPts) break;
         const t = Math.min(0.92, Math.max(0.08, (s + phase) / (nSeg + 1)));
@@ -376,8 +397,9 @@ export class CanopyInstancer {
         const py = e.pa.y + dy * t;
         const pz = e.pa.z + dz * t;
         const rLocal = e.ra + (e.rb - e.ra) * t;
-        for (let r = 0; r < pocketN; r++) {
-          const ang = ((r + rand() * 0.5) / pocketN) * Math.PI * 2 + ei * 0.37;
+        for (let r = 0; r < rings; r++) {
+          // Golden-angle ring + mild jitter — maximises angular separation on the bark
+          const ang = edgeSpin + r * GOLDEN + s * 0.17 + rand() * 0.12;
           const ca = Math.cos(ang);
           const sa = Math.sin(ang);
           const nx = ux * ca + vx * sa;
@@ -398,7 +420,7 @@ export class CanopyInstancer {
               ty,
               tz,
               rand,
-              6 + midBias * 8 + (0.016 - rAvg) * 30
+              6 + midBias * 8 + (0.016 - rAvg) * 30 + r * 0.4
             )
           );
         }
@@ -448,16 +470,16 @@ export class CanopyInstancer {
       return true;
     };
 
-    // Partial Fisher–Yates: only shuffle what we may scan (avoids O(n) when n ≫ want)
+    // Partial Fisher–Yates over a wide scan window so mid-branch seats aren't starved
     const ordered = candidates;
-    const scanN = Math.min(ordered.length, Math.max(want * 4, want + 4000));
+    const scanN = Math.min(ordered.length, Math.max(want * 6, want + 8000));
     for (let i = 0; i < scanN; i++) {
       const j = i + Math.floor(rand() * (ordered.length - i));
       const tmp = ordered[i];
       ordered[i] = ordered[j];
       ordered[j] = tmp;
       // Soft mid-branch bias without window bubble sort
-      if (i > 0 && (ordered[i].pri ?? 0) > (ordered[i - 1].pri ?? 0) && rand() > 0.55) {
+      if (i > 0 && (ordered[i].pri ?? 0) > (ordered[i - 1].pri ?? 0) && rand() > 0.5) {
         const t = ordered[i - 1];
         ordered[i - 1] = ordered[i];
         ordered[i] = t;
@@ -479,24 +501,30 @@ export class CanopyInstancer {
   }
 
   /**
-   * Adaptive min separation for poisson packing only — must NOT drive visual scale.
-   * (Tying instance scale to this made >100k look emptier: slider↑ → minDist↓ → blossoms shrink.)
+   * Separation for twig packing — size-driven, never volume-inflated.
+   * Crown-volume "ideal" spacing is wrong here: seats live on a 1D twig network,
+   * so using max(ideal, …) pushed minDist to ~0.14 m and starved fill (tel: fill≈0.35).
+   * Use min(ideal, prefer) so ideal only densifies; hardFloor blocks mush.
    */
   #minBlossomDist(count) {
-    const h = Math.max(0.5, TREE_HEIGHT_M - this.#forkY());
-    const vol = Math.PI * CROWN_RADIUS_M * CROWN_RADIUS_M * h * 0.55;
+    const h = Math.max(0.5, this.#treeH() - this.#forkY());
+    const vol = Math.PI * this.#crownR() * this.#crownR() * h * 0.55;
     const ideal = Math.cbrt(vol / Math.max(1, count));
     const sz = this.sizeScale || 1;
-    const clusterR = CLUSTER_SPAN_M * 0.38 * sz;
-    let lo = clusterR * 0.55;
-    if (count >= 12_000) lo = clusterR * 0.42;
-    if (count >= 20_000) lo = clusterR * 0.32;
-    if (count >= 30_000) lo = clusterR * 0.26;
-    if (count >= 80_000) lo = clusterR * 0.18;
-    if (count >= 200_000) lo = clusterR * 0.12;
-    if (count >= 500_000) lo = clusterR * 0.08;
-    const hi = clusterR * 1.5;
-    return THREE.MathUtils.clamp(ideal * 0.9 * sz, lo, hi);
+    const hardFloor = CLUSTER_SPAN_M * 0.22 * sz;
+    const prefer = CLUSTER_SPAN_M * 0.4 * sz;
+    let band = prefer;
+    if (count >= 12_000) band = Math.max(hardFloor, prefer * 0.85);
+    if (count >= 30_000) band = Math.max(hardFloor, prefer * 0.7);
+    if (count >= 80_000) band = Math.max(hardFloor, prefer * 0.55);
+    if (count >= 200_000) band = hardFloor;
+    // ideal may be tiny at high count → denser; never above band (no volume inflation)
+    return THREE.MathUtils.clamp(Math.min(ideal * 0.9, band), hardFloor, band);
+  }
+
+  /** Last packing run diagnostics (for GUI / telemetry). */
+  getPackingStats() {
+    return this._packingStats ?? null;
   }
 
   #rng(seed) {
@@ -548,9 +576,10 @@ export class CanopyInstancer {
     const rand = this.#rng(this.seed);
     const tips = this.#collectTips(sk);
     const minDist = this.#minBlossomDist(target);
+    const hardFloor = CLUSTER_SPAN_M * 0.22 * (this.sizeScale || 1);
 
-    // Primary: seats spread along thin branch length
-    const candidates = this.#candidateTwigAnchors(sk, rand, minDist, target);
+    // Primary: seats spread along thin branch length (golden-angle rings)
+    let candidates = this.#candidateTwigAnchors(sk, rand, minDist, target);
 
     // Light tip garnish only (avoid tip-clumping that left mid-branches bare)
     const tipCap = Math.min(tips.length, Math.max(80, Math.floor(target * 0.08)));
@@ -612,16 +641,37 @@ export class CanopyInstancer {
       );
     }
 
-    // Adaptive single/double pass — avoid 4 full poisson scans
+    // Pass 1: non-overlap at preferred minDist
+    let usedDist = minDist;
     let pts = this.#poissonSelect(candidates, target, minDist, rand);
-    if (pts.length < target * 0.9) {
-      pts = this.#poissonSelect(
-        candidates,
-        target,
-        Math.max(0.01, minDist * (pts.length < target * 0.7 ? 0.35 : 0.55)),
-        rand
+    // Pass 2: denser candidates (finer step / more rings), same minDist
+    if (pts.length < target * 0.92) {
+      const denser = this.#candidateTwigAnchors(
+        sk,
+        rand,
+        Math.max(hardFloor, minDist * 0.75),
+        Math.ceil(target * 1.5)
       );
+      if (denser.length > candidates.length) candidates = denser.concat(candidates.slice(-tipCap));
+      pts = this.#poissonSelect(candidates, target, minDist, rand);
     }
+    // Pass 3: ease toward hardFloor only — never the old 0.35× collapse
+    if (pts.length < target * 0.85) {
+      usedDist = Math.max(hardFloor, minDist * 0.7);
+      pts = this.#poissonSelect(candidates, target, usedDist, rand);
+    }
+
+    this._packingStats = {
+      target,
+      placed: pts.length,
+      fill: pts.length / Math.max(1, target),
+      minDist,
+      usedDist,
+      hardFloor,
+      candidates: candidates.length,
+      tips: tipCap
+    };
+
     // Only peduncle tips from thin-wood seats — no free crown cloud
     const placed = pts.length;
     this.placed = placed;
@@ -692,8 +742,8 @@ export class CanopyInstancer {
     const pad = 0.5;
     const forkY = this.#forkY();
     const sphere = new THREE.Sphere(
-      new THREE.Vector3(0, (forkY + TREE_HEIGHT_M) * 0.5, 0),
-      CROWN_RADIUS_M + pad + 1.0
+      new THREE.Vector3(0, (forkY + this.#treeH()) * 0.5, 0),
+      this.#crownR() + pad + 1.0 + 0.4 // + wind sway headroom
     );
     this.meshNear.boundingSphere = sphere.clone();
     this.meshFar.boundingSphere = sphere.clone();

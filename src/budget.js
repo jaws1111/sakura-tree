@@ -23,12 +23,12 @@ export const PLAYABLE = Object.freeze({
   petalsPerFlower: 16,
   petalSegmentsU: 2,
   petalSegmentsV: 2,
-  grassCount: 40_000,
-  grassSpacingM: 0.09,
-  grassBladeSegs: 2,
-  groundMossCount: 10_000,
-  barkMossMax: 6_000,
-  fallingPetalCount: 2_000,
+  grassCount: 42_000,
+  grassSpacingM: 0.085,
+  grassBladeSegs: 3,
+  groundMossCount: 6_000,
+  barkMossMax: 24_000,
+  fallingPetalCount: 8_000,
   fallingPetalSegU: 2,
   fallingPetalSegV: 3,
   barkVoxelM: 0.065,
@@ -59,8 +59,10 @@ export function estimateClusterTris({
   return flowers * layered * petal + buds * bud;
 }
 
-export function estimateGrassTris(count, bladeSegs = PLAYABLE.grassBladeSegs) {
-  return count * bladeSegs * 2;
+/** v1.2 grass: each instance is a tuft of 9 blades × 6 triangles; ~45 % survive the camera cull. */
+export const GRASS_TRIS_PER_TUFT = 54;
+export function estimateGrassTris(count, _bladeSegs = PLAYABLE.grassBladeSegs) {
+  return Math.round(count * GRASS_TRIS_PER_TUFT * 0.45);
 }
 
 export function estimateStrandTris(count, segs = 3) {
@@ -80,11 +82,11 @@ export function estimateSceneTris(cfg = {}) {
   });
   const canopy = c.canopyCount * cluster;
   const grass = estimateGrassTris(c.grassCount, c.grassBladeSegs);
-  const moss =
-    estimateStrandTris(c.groundMossCount, 3) + estimateStrandTris(c.barkMossMax, 3);
+  // v1.2 moss: ~40-tri cushions (≈40 % inside the 34 m cull radius) + 6 fur shells over the selected bark triangles
+  const moss = Math.round(c.groundMossCount * 40 * 0.4 + c.barkMossMax * 6 * 0.5);
   const falling = c.fallingPetalCount * estimatePetalTris(c.fallingPetalSegU, c.fallingPetalSegV);
   const bark = c.barkTrisEstimate ?? 25_000;
-  const terrain = 40 * 40 * 2; // 1 m quads
+  const terrain = 112_000; // polar mesh out to 6 km (meadow → hills → mountains)
   const total = canopy + grass + moss + falling + bark + terrain;
   return {
     total,
@@ -105,7 +107,8 @@ export function clampToBudget(requested = {}) {
   cfg.grassCount = Math.min(cfg.grassCount, PLAYABLE.grassCount);
   cfg.groundMossCount = Math.min(cfg.groundMossCount, PLAYABLE.groundMossCount);
   cfg.barkMossMax = Math.min(cfg.barkMossMax, PLAYABLE.barkMossMax);
-  cfg.fallingPetalCount = Math.min(cfg.fallingPetalCount, PLAYABLE.fallingPetalCount);
+  // Petal pool is user-adjustable up to a hard CPU ceiling (see FallingPetalDriftSystem)
+  cfg.fallingPetalCount = Math.min(cfg.fallingPetalCount, 48_000);
   cfg.canopyCount = Math.min(cfg.canopyCount, PLAYABLE.canopyCount);
   cfg.clusterFlowers = Math.min(cfg.clusterFlowers ?? PLAYABLE.clusterFlowers, PLAYABLE.clusterFlowers);
   cfg.petalSegmentsU = Math.min(cfg.petalSegmentsU ?? PLAYABLE.petalSegmentsU, PLAYABLE.petalSegmentsU);
@@ -116,7 +119,7 @@ export function clampToBudget(requested = {}) {
   const steps = [
     () => {
       cfg.grassCount = Math.min(cfg.grassCount, 28_000);
-      cfg.fallingPetalCount = Math.min(cfg.fallingPetalCount, 1500);
+      cfg.fallingPetalCount = Math.min(cfg.fallingPetalCount, 4000);
     },
     () => {
       cfg.canopyCount = Math.min(cfg.canopyCount, 10_000);
@@ -130,7 +133,7 @@ export function clampToBudget(requested = {}) {
     () => {
       cfg.canopyCount = Math.min(cfg.canopyCount, 6_000);
       cfg.grassCount = Math.min(cfg.grassCount, 12_000);
-      cfg.fallingPetalCount = Math.min(cfg.fallingPetalCount, 900);
+      cfg.fallingPetalCount = Math.min(cfg.fallingPetalCount, 2500);
     }
   ];
 

@@ -28,6 +28,7 @@ export function buildTwigProxyGroup(skeleton, voxelM = 0.065) {
   });
   const mesh = new THREE.InstancedMesh(geo, mat, thin.length);
   mesh.castShadow = true;
+  mesh.receiveShadow = true;
   mesh.name = 'TwigProxyInstances';
 
   const dummy = new THREE.Object3D();
