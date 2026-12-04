@@ -1,0 +1,379 @@
+[
+  {
+    "id": "veg-poppy-01",
+    "name": "Field poppy",
+    "category": "flower",
+    "hueBand": "red",
+    "hexPrimary": "#C41E3A",
+    "hexSecondary": "#8B0000",
+    "scaleM": 0.45,
+    "lodBias": 0.8,
+    "proceduralParts": [
+      "stemTube",
+      "petalSoft",
+      "stamenCone"
+    ],
+    "windResponse": "medium",
+    "notes": "Papaver rhoeas; soft rounded petals, curved stem, organic kit.",
+    "batch": 1,
+    "status": "qc_ready"
+  },
+  {
+    "id": "veg-marigold-02",
+    "name": "French marigold",
+    "category": "flower",
+    "hueBand": "orange",
+    "hexPrimary": "#E85D04",
+    "hexSecondary": "#8B4513",
+    "scaleM": 0.28,
+    "lodBias": 1,
+    "proceduralParts": [
+      "stem",
+      "leafLinear×2",
+      "petalRing×2"
+    ],
+    "windResponse": "medium",
+    "notes": "Tagetes patula double form; two-ring pom hemisphere.",
+    "batch": 1,
+    "status": "qc_ready"
+  },
+  {
+    "id": "veg-dandelion-03",
+    "name": "Common dandelion",
+    "category": "flower",
+    "hueBand": "yellow",
+    "hexPrimary": "#F4D03F",
+    "hexSecondary": "#D4AC0D",
+    "scaleM": 0.35,
+    "lodBias": 0.9,
+    "proceduralParts": [
+      "hollowStem",
+      "liguleDisc×24",
+      "receptacle"
+    ],
+    "windResponse": "medium",
+    "notes": "Taraxacum officinale bloom stage; ligule count LOD halved at distance.",
+    "batch": 1,
+    "status": "qc_ready"
+  },
+  {
+    "id": "veg-meadow-grass-04",
+    "name": "Meadow fescue tuft",
+    "category": "grass",
+    "hueBand": "yellow-green",
+    "hexPrimary": "#6B8E23",
+    "hexSecondary": "#556B2F",
+    "scaleM": 0.55,
+    "lodBias": 1.2,
+    "proceduralParts": [
+      "bladeTapered×9",
+      "crownPatch"
+    ],
+    "windResponse": "high",
+    "notes": "Festuca pratensis; aligns with parent grass tuft topology.",
+    "batch": 1,
+    "status": "qc_ready"
+  },
+  {
+    "id": "veg-lady-fern-05",
+    "name": "Lady fern",
+    "category": "fern",
+    "hueBand": "foliage-green",
+    "hexPrimary": "#2D6A4F",
+    "hexSecondary": "#1B4332",
+    "scaleM": 0.6,
+    "lodBias": 1.1,
+    "proceduralParts": [
+      "rhizomeBase",
+      "frondArch×3",
+      "pinnaChevron×5-7"
+    ],
+    "windResponse": "medium",
+    "notes": "Athyrium filix-femina; delta lobes instead of full pinnae at mid LOD.",
+    "batch": 1,
+    "status": "qc_ready"
+  },
+  {
+    "id": "veg-clover-06",
+    "name": "White clover patch",
+    "category": "groundcover",
+    "hueBand": "green",
+    "hexPrimary": "#3A7D44",
+    "hexSecondary": "#F8F8FF",
+    "scaleM": 0.12,
+    "lodBias": 1.4,
+    "proceduralParts": [
+      "leafletTriad×N",
+      "bloomGlobe×optional"
+    ],
+    "windResponse": "low",
+    "notes": "Trifolium repens lawn patch; instanced 15 cm tiles.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-forget-me-not-07",
+    "name": "Forget-me-not",
+    "category": "flower",
+    "hueBand": "cyan",
+    "hexPrimary": "#5DADE2",
+    "hexSecondary": "#F4D03F",
+    "scaleM": 0.18,
+    "lodBias": 1.3,
+    "proceduralParts": [
+      "stemWiry",
+      "cymeCluster",
+      "petalStar×5"
+    ],
+    "windResponse": "medium",
+    "notes": "Myosotis sylvatica; yellow eye required for QC secondary peak. Multi-blossom cluster/spike; organic helpers required.",
+    "batch": 1,
+    "status": "qc_ready",
+    "multiBlossom": true
+  },
+  {
+    "id": "veg-cornflower-08",
+    "name": "Cornflower",
+    "category": "flower",
+    "hueBand": "blue",
+    "hexPrimary": "#4169E1",
+    "hexSecondary": "#2C3E50",
+    "scaleM": 0.5,
+    "lodBias": 0.85,
+    "proceduralParts": [
+      "stemGrayGreen",
+      "rayFringe×12",
+      "diskCenter"
+    ],
+    "windResponse": "medium",
+    "notes": "Centaurea cyanus; fringed rays as scaled quads.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-lavender-09",
+    "name": "English lavender",
+    "category": "shrub",
+    "hueBand": "violet",
+    "hexPrimary": "#7B68EE",
+    "hexSecondary": "#A9C4A9",
+    "scaleM": 0.35,
+    "lodBias": 1,
+    "proceduralParts": [
+      "moundBase",
+      "leafLinear×8",
+      "spikeSquare×3"
+    ],
+    "windResponse": "low",
+    "notes": "Lavandula angustifolia compact mound. Multi-blossom cluster/spike; organic helpers required.",
+    "batch": 1,
+    "status": "qc_ready",
+    "multiBlossom": true
+  },
+  {
+    "id": "veg-cosmos-10",
+    "name": "Garden cosmos",
+    "category": "flower",
+    "hueBand": "magenta",
+    "hexPrimary": "#E056FD",
+    "hexSecondary": "#F4D03F",
+    "scaleM": 0.75,
+    "lodBias": 0.75,
+    "proceduralParts": [
+      "peduncleLong",
+      "petalSaucer×8",
+      "diskCenter"
+    ],
+    "windResponse": "high",
+    "notes": "Cosmos bipinnatus; long swaying stem.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-daisy-11",
+    "name": "Oxeye daisy",
+    "category": "flower",
+    "hueBand": "white",
+    "hexPrimary": "#F5F5F5",
+    "hexSecondary": "#D4AC0D",
+    "scaleM": 0.4,
+    "lodBias": 0.9,
+    "proceduralParts": [
+      "stem",
+      "rayPetal×20",
+      "diskGolden"
+    ],
+    "windResponse": "medium",
+    "notes": "Leucanthemum vulgare; white histogram anchor.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-pampas-12",
+    "name": "Dwarf pampas plume",
+    "category": "grass",
+    "hueBand": "neutral",
+    "hexPrimary": "#C4A77D",
+    "hexSecondary": "#8B7355",
+    "scaleM": 1.1,
+    "lodBias": 0.7,
+    "proceduralParts": [
+      "culmStiff×2",
+      "plumeFeather",
+      "sheathLeaf×3"
+    ],
+    "windResponse": "low",
+    "notes": "Cortaderia selloana dwarf cv.; low chroma tan plume.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-heather-13",
+    "name": "Scotch heather",
+    "category": "shrub",
+    "hueBand": "magenta",
+    "hexPrimary": "#C71585",
+    "hexSecondary": "#2D6A4F",
+    "scaleM": 0.25,
+    "lodBias": 1.2,
+    "proceduralParts": [
+      "hummockVolume",
+      "scaleLeaf×N",
+      "bellRaceme"
+    ],
+    "windResponse": "low",
+    "notes": "Calluna vulgaris; massed bells as merged geometry.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-hosta-14",
+    "name": "Plantain lily",
+    "category": "groundcover",
+    "hueBand": "blue-green",
+    "hexPrimary": "#4F7942",
+    "hexSecondary": "#7A9E9F",
+    "scaleM": 0.3,
+    "lodBias": 1,
+    "proceduralParts": [
+      "leafBroad×6",
+      "rosetteBase"
+    ],
+    "windResponse": "low",
+    "notes": "Hosta sieboldiana; glaucous leaf wash in vertex color.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-boxwood-15",
+    "name": "Boxwood globe",
+    "category": "shrub",
+    "hueBand": "dark-green",
+    "hexPrimary": "#1B4332",
+    "hexSecondary": "#2D6A4F",
+    "scaleM": 0.5,
+    "lodBias": 0.6,
+    "proceduralParts": [
+      "ellipsoidShell",
+      "leafNoiseNormal"
+    ],
+    "windResponse": "rigid",
+    "notes": "Buxus sempervirens formal hedge globe.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-bluebell-16",
+    "name": "English bluebell",
+    "category": "flower",
+    "hueBand": "violet-blue",
+    "hexPrimary": "#6A5ACD",
+    "hexSecondary": "#2D6A4F",
+    "scaleM": 0.38,
+    "lodBias": 0.95,
+    "proceduralParts": [
+      "scapeArch",
+      "bellTube×8",
+      "basalLeaf×2"
+    ],
+    "windResponse": "medium",
+    "notes": "Hyacinthoides non-scripta one-sided raceme.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-lambs-ear-17",
+    "name": "Lamb's ear",
+    "category": "groundcover",
+    "hueBand": "silver-neutral",
+    "hexPrimary": "#B8B8AA",
+    "hexSecondary": "#9E9E9E",
+    "scaleM": 0.22,
+    "lodBias": 1.1,
+    "proceduralParts": [
+      "fuzzyLeaf×8",
+      "spikeStem×optional"
+    ],
+    "windResponse": "low",
+    "notes": "Stachys byzantina; matte silver neutral paths.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-sedum-18",
+    "name": "Stonecrop mat",
+    "category": "groundcover",
+    "hueBand": "cyan-green",
+    "hexPrimary": "#52B788",
+    "hexSecondary": "#F4D03F",
+    "scaleM": 0.08,
+    "lodBias": 1.5,
+    "proceduralParts": [
+      "succulentLeaf×N",
+      "starBloom×optional"
+    ],
+    "windResponse": "rigid",
+    "notes": "Sedum acre dense mat tile.",
+    "batch": 2,
+    "status": "planned"
+  },
+  {
+    "id": "veg-foxglove-19",
+    "name": "Common foxglove",
+    "category": "flower",
+    "hueBand": "pink",
+    "hexPrimary": "#FF69B4",
+    "hexSecondary": "#6A0DAD",
+    "scaleM": 1.2,
+    "lodBias": 0.65,
+    "proceduralParts": [
+      "spikeStem",
+      "tubeBell×12",
+      "rosetteLeaf×4"
+    ],
+    "windResponse": "medium",
+    "notes": "Digitalis purpurea spotted bells; vertical border accent. Multi-blossom cluster/spike; organic helpers required.",
+    "batch": 1,
+    "status": "qc_ready",
+    "multiBlossom": true
+  },
+  {
+    "id": "veg-snowdrop-20",
+    "name": "Snowdrop",
+    "category": "flower",
+    "hueBand": "white-green",
+    "hexPrimary": "#E8F5E9",
+    "hexSecondary": "#2D6A4F",
+    "scaleM": 0.15,
+    "lodBias": 1.2,
+    "proceduralParts": [
+      "bulbBase",
+      "pendantTepal×3",
+      "markingGreen"
+    ],
+    "windResponse": "low",
+    "notes": "Galanthus nivalis early spring; green markings on inner tepals.",
+    "batch": 2,
+    "status": "planned"
+  }
+]
